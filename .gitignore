@@ -1,0 +1,21 @@
+# Ignore the Python virtual environment folder
+# This prevents uploading unnecessary, OS-specific files to version control.
+venv/
+*.venv
+
+# Ignore Python bytecode files and caches
+__pycache__/
+*.pyc
+*.pyo
+
+# Environment variables file (contains secrets and should NOT be version controlled)
+.env
+
+# IDE-specific folders and files
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+

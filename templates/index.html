@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Manager</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Set the background image */
+        body {
+            background-image: url('https://i.redd.it/187ouknqbs051.jpg');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            font-family: 'Inter', sans-serif; /* A nice modern font */
+        }
+
+        /* Glassmorphism panel effect */
+        .glass-panel {
+            background: rgba(0, 0, 0, 0.4); /* Semi-transparent black */
+            -webkit-backdrop-filter: blur(10px); /* Frosted glass effect for Safari */
+            backdrop-filter: blur(10px); /* Frosted glass effect */
+            border: 1px solid rgba(255, 255, 255, 0.2); /* Subtle white border */
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        /* Glowing text effect for the title */
+        .glow {
+            color: #fff;
+            text-shadow:
+                0 0 7px #fff,
+                0 0 10px #fff,
+                0 0 21px #fff,
+                0 0 42px #0fa,
+                0 0 82px #0fa,
+                0 0 92px #0fa;
+        }
+
+        /* Simple animation for new tasks */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .task-item {
+            animation: fadeIn 0.3s ease-out;
+        }
+        .task-item.completed span {
+            text-decoration: line-through;
+            color: #9ca3af; /* gray-400 */
+        }
+    </style>
+     <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body class="min-h-screen">
+
+    <div class="container mx-auto max-w-2xl mt-10 md:mt-20 px-4">
+        
+        <!-- Header -->
+        <header class="text-center mb-12">
+            <h1 class="text-5xl font-bold glow">Task Manager</h1>
+            <p class="text-slate-300 mt-2">Built with Python, Flask, and MongoDB</p>
+        </header>
+
+        <!-- Task Input Form -->
+        <div class="glass-panel rounded-xl p-6 mb-8">
+            <form id="add-task-form" class="flex items-center gap-4">
+                <input type="text" id="task-input" placeholder="What do you need to do?"
+                       class="flex-grow p-3 bg-black/20 border border-white/20 text-white placeholder:text-slate-400 rounded-lg focus:ring-2 focus:ring-teal-400 focus:outline-none transition" required>
+                <button type="submit"
+                        class="bg-teal-500 text-white font-semibold px-6 py-3 rounded-lg hover:bg-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:ring-offset-2 focus:ring-offset-black/20 transition shadow-lg">
+                    Add Task
+                </button>
+            </form>
+        </div>
+        
+        <!-- Loading Spinner -->
+        <div id="loading" class="text-center hidden">
+             <svg class="animate-spin h-8 w-8 text-teal-400 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+        </div>
+
+        <!-- Task List -->
+        <div id="task-list-container" class="glass-panel rounded-xl">
+            <ul id="task-list">
+                <!-- Tasks will be dynamically inserted here -->
+            </ul>
+        </div>
+        
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const form = document.getElementById('add-task-form');
+            const taskInput = document.getElementById('task-input');
+            const taskList = document.getElementById('task-list');
+            const loadingIndicator = document.getElementById('loading');
+            
+            const API_BASE_URL = window.location.origin;
+
+            // --- API Communication ---
+
+            const api = {
+                async getTasks() {
+                    const response = await fetch(`${API_BASE_URL}/tasks`);
+                    if (!response.ok) throw new Error('Failed to fetch tasks');
+                    return response.json();
+                },
+                async addTask(content) {
+                    const response = await fetch(`${API_BASE_URL}/tasks`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ content })
+                    });
+                    if (!response.ok) throw new Error('Failed to add task');
+                    return response.json();
+                },
+                async updateTask(id, completed) {
+                     const response = await fetch(`${API_BASE_URL}/tasks/${id}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ completed })
+                    });
+                    if (!response.ok) throw new Error('Failed to update task');
+                    return response.json();
+                },
+                async deleteTask(id) {
+                    const response = await fetch(`${API_BASE_URL}/tasks/${id}`, {
+                        method: 'DELETE'
+                    });
+                    if (!response.ok) throw new Error('Failed to delete task');
+                    return response.json();
+                }
+            };
+
+            // --- UI Rendering ---
+
+            function renderTask(task) {
+                const li = document.createElement('li');
+                li.className = `task-item flex items-center justify-between p-4 border-b border-white/20 last:border-b-0 ${task.completed ? 'completed' : ''}`;
+                li.dataset.id = task._id;
+
+                li.innerHTML = `
+                    <div class="flex items-center">
+                        <input type="checkbox" class="h-5 w-5 rounded border-gray-400 bg-transparent text-teal-500 focus:ring-teal-500 cursor-pointer" ${task.completed ? 'checked' : ''}>
+                        <span class="ml-4 text-slate-100">${escapeHTML(task.content)}</span>
+                    </div>
+                    <button class="delete-btn text-red-500 hover:text-red-400 font-semibold transition">
+                        Delete
+                    </button>
+                `;
+                return li;
+            }
+
+            function escapeHTML(str) {
+                const p = document.createElement('p');
+                p.appendChild(document.createTextNode(str));
+                return p.innerHTML;
+            }
+
+            async function loadTasks() {
+                loadingIndicator.classList.remove('hidden');
+                taskList.innerHTML = '';
+                try {
+                    const tasks = await api.getTasks();
+                    if (tasks.length === 0) {
+                        taskList.innerHTML = `<li class="text-center text-slate-400 p-4">No tasks yet. Add one above!</li>`;
+                    } else {
+                       tasks.forEach(task => taskList.appendChild(renderTask(task)));
+                    }
+                } catch (error) {
+                    console.error(error);
+                    taskList.innerHTML = `<li class="text-center text-red-400 p-4">Error loading tasks.</li>`;
+                } finally {
+                    loadingIndicator.classList.add('hidden');
+                }
+            }
+
+            // --- Event Handlers ---
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const content = taskInput.value.trim();
+                if (content) {
+                    try {
+                        const newTask = await api.addTask(content);
+                        // If it was the first task, clear the "No tasks yet" message
+                        if (taskList.querySelector('.text-slate-400')) {
+                           taskList.innerHTML = '';
+                        }
+                        taskList.appendChild(renderTask(newTask));
+                        taskInput.value = '';
+                    } catch (error) {
+                        console.error(error);
+                        alert('Failed to add task.');
+                    }
+                }
+            });
+
+            taskList.addEventListener('click', async (e) => {
+                const target = e.target;
+                const li = target.closest('.task-item');
+                if (!li) return;
+                
+                const id = li.dataset.id;
+
+                // Handle checkbox toggle
+                if (target.type === 'checkbox') {
+                    const completed = target.checked;
+                    try {
+                        await api.updateTask(id, completed);
+                        li.classList.toggle('completed', completed);
+                    } catch (error) {
+                         console.error(error);
+                         alert('Failed to update task.');
+                         // Revert checkbox on failure
+                         target.checked = !completed;
+                    }
+                }
+
+                // Handle delete button
+                if (target.classList.contains('delete-btn')) {
+                    try {
+                        await api.deleteTask(id);
+                        li.remove();
+                        // Check if list is now empty
+                        if(taskList.children.length === 0) {
+                            taskList.innerHTML = `<li class="text-center text-slate-400 p-4">No tasks yet. Add one above!</li>`;
+                        }
+                    } catch (error) {
+                        console.error(error);
+                        alert('Failed to delete task.');
+                    }
+                }
+            });
+
+            // Initial load
+            loadTasks();
+        });
+    </script>
+
+</body>
+</html>
+
